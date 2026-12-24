@@ -1,0 +1,74 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Крон: VR-игра по «Смертнику»</title><meta name="description" content="Крон из фанатской VR-игры по книгам «Смертник»: 3D-модель и 13 анимаций">
+<style>
+:root{--bg:#0e1116;--p:#171b22ee;--l:#2b323d;--t:#dfe5ee;--m:#8d98a8;--a:#79a8ff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--t);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+aside{position:fixed;top:12px;left:12px;width:236px;max-height:calc(100% - 118px);overflow:auto;background:var(--p);border:1px solid var(--l);border-radius:12px;padding:12px}
+h1{font-size:15px;margin:0 0 2px}#sub{color:var(--m);font-size:12px;margin-bottom:10px}
+button,select{font:inherit;color:var(--t);background:transparent;border:1px solid var(--l);border-radius:8px;padding:7px 10px;cursor:pointer}select{background:#171b22}
+button:hover{border-color:var(--a)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:1px}
+#clips button{display:flex;justify-content:space-between;width:100%;margin:0 0 5px;text-align:left}#clips button span{color:var(--m);font-size:12px}
+button[aria-pressed=true]{background:#24406f;border-color:var(--a)}
+#bar{position:fixed;left:12px;right:12px;bottom:12px;background:var(--p);border:1px solid var(--l);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#seek{flex:1 1 180px;accent-color:var(--a)}#time{color:var(--m);min-width:92px;font-variant-numeric:tabular-nums}label{display:flex;gap:6px;align-items:center}
+#msg{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--m);font-size:16px;text-align:center;padding:20px}
+a{color:var(--a)}
+@media(max-width:640px){aside{width:auto;right:12px;max-height:30%}}
+</style>
+<aside><h1 id="title">Загрузка…</h1><div id="sub"></div><select id="model" aria-label="Модель" hidden></select><div id="clips"></div><div style="color:var(--m);font-size:12px">Крути мышкой или пальцем, колёсико приближает. Фанатская VR-игра по «Смертнику», в разработке.</div></aside>
+<div id="bar"><button id="play">Пауза</button><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Время анимации"><span id="time"></span>
+<label>Скорость <select id="speed"><option value=".1">0,1×</option><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option></select></label>
+<label>Свет <select id="light"><option value="studio">Студия</option><option value="cave">Пещера</option></select></label>
+<label><input type="checkbox" id="spin"> Вращать</label><label><input type="checkbox" id="man" checked> Человек 1,8 м</label><label><input type="checkbox" id="spit" checked> Слюни</label><label><input type="checkbox" id="bones"> Скелет</label><label><input type="checkbox" id="wire"> Сетка</label><button id="home">Вид целиком</button><button id="face">К морде</button></div>
+<div id="msg">Загружаю модель…</div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<link rel="modulepreload" href="./lib/addons/utils/BufferGeometryUtils.js"><link rel="icon" href="data:,">
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from './lib/addons/controls/OrbitControls.js';
+import {GLTFLoader} from './lib/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from './lib/addons/environments/RoomEnvironment.js';
+import {Drool} from './drool.js?v=4';
+const $=i=>document.getElementById(i), RU={Idle:'Покой',Walk:'Обход',Run:'Бег',Sniff:'Принюхивание',Alert:'Насторожился',Roar:'Рёв',Windup:'Замах',Bite:'Укус',Swipe:'Удар лапой',RearUp:'На задних лапах',Hit:'Попадание',Stun:'Оглушение',Death:'Смерть'};
+const r=new T.WebGLRenderer({antialias:true}); r.setPixelRatio(Math.min(devicePixelRatio,2)); r.toneMapping=T.ACESFilmicToneMapping; r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; document.body.prepend(r.domElement);
+const sc=new T.Scene(), cam=new T.PerspectiveCamera(42,1,.02,60), ct=new OrbitControls(cam,r.domElement); ct.enableDamping=true; ct.minDistance=.25; ct.maxDistance=12; ct.maxPolarAngle=Math.PI*.56; ct.autoRotateSpeed=1.6;
+const env=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture; sc.environment=env;
+const floor=new T.Mesh(new T.CircleGeometry(9,64),new T.MeshStandardMaterial({color:0x4a4d52,roughness:.95})); floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; sc.add(floor);
+const grid=new T.GridHelper(18,18,0x6b7280,0x3a414c); grid.position.y=.002; sc.add(grid);
+const dir=(c,i,p,sh)=>{const l=new T.DirectionalLight(c,i);l.position.set(...p);if(sh){l.castShadow=true;l.shadow.mapSize.set(2048,2048);Object.assign(l.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:.5,far:14});l.shadow.bias=-.0004;l.shadow.normalBias=.02}return l};
+const studio=new T.Group(); studio.add(dir(0xfff0dc,3.2,[3,4.5,3.5],true),dir(0x9dbdff,1.4,[-4,2,1]),dir(0xffffff,2,[-1,3,-4])); sc.add(studio);
+const cave=new T.Group(); for(const [c,i,p] of [[0x2f62ff,26,[-2.6,1.6,-2.2]],[0x3f78ff,16,[2.8,1.1,-.8]]]){const l=new T.PointLight(c,i,14,2);l.position.set(...p);cave.add(l)} const hand=new T.PointLight(0xcfe0ff,5,9,2); cave.add(hand); sc.add(cave);
+const man=new T.Mesh(new T.CapsuleGeometry(.2,1.4,6,16),new T.MeshStandardMaterial({color:0x6f8fbf,transparent:true,opacity:.35})); man.position.set(-1.35,.9,.3); sc.add(man);
+const dro=new Drool(sc); $('spit').onchange=e=>dro.g.visible=e.target.checked;
+let again,mx,acts={},cur,info={clips:{}},root,skel,playing=true,tmp=new T.Vector3(),clock=new T.Clock(),headB,travel=0;
+function light(){const c=$('light').value=='cave';studio.visible=!c;cave.visible=c;sc.environmentIntensity=c?.05:.55;sc.background=new T.Color(c?0x05070c:0x23272e);sc.fog=c?new T.Fog(0x05070c,4,11):null;r.toneMappingExposure=c?1.3:1} light(); $('light').onchange=light;
+function home(){const k=Math.max(1,1.35/cam.aspect);ct.target.set(0,1,.1);cam.position.set(2.75*k,1+.75*k,3.75*k)} home(); $('home').onclick=home;
+$('face').onclick=()=>{if(!headB)return;headB.getWorldPosition(tmp);ct.target.copy(tmp).add(new T.Vector3(0,-.12,.25));cam.position.copy(ct.target).add(new T.Vector3(.65,.2,1.05))};
+const FADE=.35; let rest=false;
+function calm(){if(!acts.Idle||!cur)return;const D=cur.getClip().name=='Death'?2600:250,c=cur;again=setTimeout(()=>{if(!playing||cur!==c)return;rest=true;acts.Idle.reset().setLoop(T.LoopRepeat).play();c.crossFadeTo(acts.Idle,.5,false);again=setTimeout(()=>{if(!playing||cur!==c)return;rest=false;c.reset().play();acts.Idle.crossFadeTo(c,FADE,false)},1500)},D)}
+function go(n){if(rest){rest=false;for(const a of Object.values(acts))a.fadeOut(FADE)}if(!acts[n])return;const a=acts[n],c=info.clips[n]||{};if(cur&&cur!==a)cur.fadeOut(FADE);a.reset();a.setLoop(c.loop?T.LoopRepeat:T.LoopOnce);a.clampWhenFinished=true;clearTimeout(again);a.fadeIn(cur&&cur!==a?FADE:0).play();cur=a;for(const b of $('clips').children)b.setAttribute('aria-pressed',b.dataset.n==n);if(!playing)toggle()}
+function toggle(){playing=!playing;if(playing&&cur&&!info.clips[cur.getClip().name]?.loop&&cur.time>=cur.getClip().duration-.01)go(cur.getClip().name);$('play').textContent=playing?'Пауза':'Играть'} $('play').onclick=toggle;
+$('seek').oninput=e=>{if(!cur)return;clearTimeout(again);rest=false;if(playing)toggle();for(const a of Object.values(acts))if(a!==cur)a.stop();cur.setEffectiveWeight(1);cur.time=e.target.value*cur.getClip().duration;mx.update(0)};
+$('spin').onchange=e=>ct.autoRotate=e.target.checked; $('man').onchange=e=>man.visible=e.target.checked; $('bones').onchange=e=>{if(skel)skel.visible=e.target.checked}; $('wire').onchange=e=>root?.traverse(o=>{if(o.isMesh)o.material.wireframe=e.target.checked});
+addEventListener('keydown',e=>{if(e.code=='Space'&&!/BUTTON|INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();toggle()}});
+async function load(m){
+  const b='./models/'+m+'/',v=''; $('msg').hidden=false; $('msg').style.display='grid'; $('msg').textContent='Загружаю модель…';
+  try{
+    info=await (await fetch(b+'info.json'+v)).json(); const tl=new T.TextureLoader(),tx=(n,srgb)=>tl.loadAsync(b+n+v).then(t=>{t.flipY=false;t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t});
+    const [g,bs,nm,orm]=await Promise.all([new GLTFLoader().loadAsync(b+'model.glb'+v),tx('base.jpg',1),tx('normal.jpg'),tx('orm.jpg')]);
+    if(root){sc.remove(root);sc.remove(skel);mx.stopAllAction()} root=g.scene; acts={}; cur=null; let tri=0;
+    root.traverse(o=>{if(o.isMesh){o.material=new T.MeshStandardMaterial({map:bs,normalMap:nm,normalScale:new T.Vector2(1,1),roughnessMap:orm,roughness:1,metalness:0,aoMap:orm});o.castShadow=o.receiveShadow=true;o.frustumCulled=false;tri+=o.geometry.index.count/3} if(o.name=='Head')headB=o});
+    sc.add(root); dro.bind(root,info.drool); skel=new T.SkeletonHelper(root); skel.material.depthTest=false; skel.visible=$('bones').checked; sc.add(skel);
+    mx=new T.AnimationMixer(root); mx.addEventListener('finished',e=>{if(e.action===cur)calm()}); for(const c of g.animations)acts[c.name]=mx.clipAction(c);
+    $('title').textContent=info.title; $('sub').textContent=tri.toLocaleString('ru')+' треугольников, '+g.animations.length+' анимаций';
+    $('clips').replaceChildren(...Object.keys(info.clips).filter(n=>acts[n]).map(n=>{const e=document.createElement('button'),s=document.createElement('span');e.dataset.n=n;e.title=info.clips[n].note;e.append(RU[n]||n);s.textContent=info.clips[n].sec.toLocaleString('ru')+' с';e.append(s);e.onclick=()=>go(n);return e}));
+    go(acts.Idle?'Idle':Object.keys(acts)[0]); $('msg').style.display='none'; window.__ok=true;
+  }catch(e){console.error(e);$('msg').textContent='Модель не загрузилась: '+e.message}
+}
+function size(){r.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()} size(); home(); addEventListener('resize',size);
+r.setAnimationLoop(()=>{const d=Math.min(clock.getDelta(),.05)*$('speed').value; if(document.hidden)return; if(mx&&playing){mx.update(d);const s=cur&&info.clips[cur.getClip().name]?.speed||0;travel=(travel+s*d)%1;grid.position.z=-travel}
+  dro.update(playing&&mx?d:0,info.clips[cur?.getClip().name]?.speed||0,cam,innerHeight);
+  if(cur){const D=cur.getClip().duration;if(playing)$('seek').value=cur.time/D;$('time').textContent=cur.time.toFixed(2)+' / '+D.toFixed(2)+' с'} hand.position.copy(cam.position).add(tmp.set(.25,-.25,0)); ct.update(); r.render(sc,cam)});
+window.__dbg={dro,go,cam,ct,get acts(){return acts},toggle};
+const ms=['kron']; if(ms.length>1){const s=$('model');s.hidden=false;s.append(...ms.map(m=>new Option(m,m)));s.onchange=()=>load(s.value)} ms.length?load(ms[0]):$('msg').textContent='Моделей пока нет';
+</script></html>
